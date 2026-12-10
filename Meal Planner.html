@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Dinner Planner</title>
+<style>
+  :root {
+    --bg: #faf6ef;
+    --card: #ffffff;
+    --ink: #2b2621;
+    --muted: #7a6f63;
+    --line: #e9e1d4;
+    --accent: #c8501e;
+    --accent-soft: #fbe9df;
+    --green: #2f7d4f;
+    --green-soft: #e3f2e8;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(60,40,20,.06), 0 4px 14px rgba(60,40,20,.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 700; margin: 0; }
+  button { font: inherit; cursor: pointer; }
+
+  header {
+    padding: 28px 32px 18px;
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 30px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .week-count {
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 16px; font-weight: 600; box-shadow: var(--shadow);
+  }
+  .week-count b { color: var(--accent); }
+
+  .layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px;
+    padding: 0 32px 40px; align-items: start;
+  }
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns: 1fr; padding: 0 16px 32px; }
+    header { padding: 20px 16px 14px; }
+  }
+
+  /* Meal cards */
+  .meals { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+  .meal {
+    background: var(--card); border: 2px solid transparent; border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
+    transition: border-color .15s, transform .15s;
+    cursor: pointer; position: relative;
+  }
+  .meal:hover { transform: translateY(-2px); }
+  .meal.selected { border-color: var(--green); }
+  .meal .band {
+    height: 92px; display: grid; place-items: center; font-size: 46px;
+  }
+  .meal .check {
+    position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(255,255,255,.9); border: 2px solid var(--line);
+    display: grid; place-items: center; font-weight: 700; color: transparent; font-size: 16px;
+  }
+  .meal.selected .check { background: var(--green); border-color: var(--green); color: #fff; }
+  .meal .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .meal h3 { font-size: 19px; }
+  .meal .desc { color: var(--muted); font-size: 13.5px; flex: 1; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 6px; }
+  .pill {
+    font-size: 12px; background: var(--bg); border: 1px solid var(--line); color: var(--muted);
+    padding: 2px 9px; border-radius: 999px;
+  }
+  .meal .actions { display: flex; gap: 8px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 10px; padding: 7px 12px; font-weight: 600; font-size: 13.5px;
+  }
+  .btn:hover { border-color: #cdbfa9; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn.selected { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+  .meal .actions .btn { flex: 1; white-space: nowrap; padding: 7px 8px; }
+
+  /* Shopping list panel */
+  .panel {
+    background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+    position: sticky; top: 16px; max-height: calc(100vh - 32px); display: flex; flex-direction: column;
+  }
+  @media (max-width: 1000px) { .panel { position: static; max-height: none; } }
+  .panel-head { padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
+  .panel-head h2 { font-size: 22px; display: flex; justify-content: space-between; align-items: baseline; }
+  .panel-head h2 small { font: 600 13px "Segoe UI", system-ui, sans-serif; color: var(--muted); }
+  .progress { height: 6px; background: var(--bg); border-radius: 99px; margin-top: 10px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--green); width: 0; transition: width .25s; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; background: var(--green-soft); color: var(--green);
+    border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 13px; font-weight: 600;
+  }
+  .chip button {
+    border: 0; background: transparent; color: inherit; width: 20px; height: 20px; border-radius: 50%;
+    line-height: 1; padding: 0; font-size: 15px;
+  }
+  .chip button:hover { background: rgba(0,0,0,.08); }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .opts label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .tools { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  .tools .btn { padding: 5px 10px; font-size: 12.5px; }
+
+  .list { overflow-y: auto; padding: 6px 20px 18px; }
+  .empty { color: var(--muted); text-align: center; padding: 36px 12px; }
+  .empty div { font-size: 38px; }
+  .aisle { margin-top: 14px; }
+  .aisle h4 {
+    margin: 0 0 4px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
+  }
+  .item {
+    display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start;
+    padding: 7px 0; border-bottom: 1px dashed var(--line); cursor: pointer;
+  }
+  .item:last-child { border-bottom: 0; }
+  .item input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; }
+  .item .name { font-weight: 600; }
+  .item .for { font-size: 12px; color: var(--muted); }
+  .item .qty { font-weight: 600; color: var(--ink); text-align: right; font-size: 13.5px; white-space: nowrap; }
+  .item .tag {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px;
+  }
+  .item.done .name, .item.done .qty { text-decoration: line-through; color: #b3a898; }
+  .item.done .for { opacity: .6; }
+  .item .del { border: 0; background: none; color: var(--muted); font-size: 16px; padding: 0 4px; }
+  .add-extra { display: flex; gap: 6px; margin-top: 16px; }
+  .add-extra input {
+    flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 13.5px;
+  }
+
+  /* Recipe dialog */
+  dialog {
+    border: 0; border-radius: 18px; padding: 0; width: min(900px, calc(100vw - 24px));
+    max-height: calc(100vh - 40px); box-shadow: 0 20px 60px rgba(0,0,0,.25); color: var(--ink);
+  }
+  dialog::backdrop { background: rgba(40,30,20,.45); }
+  .r-head { padding: 22px 26px; display: flex; gap: 16px; align-items: center; position: sticky; top: 0; z-index: 1; }
+  .r-head .emoji { font-size: 52px; }
+  .r-head h2 { font-size: 26px; }
+  .r-head .sub { color: var(--muted); font-size: 14px; }
+  .r-head .spacer { flex: 1; }
+  .r-head .close {
+    border: 0; background: rgba(255,255,255,.7); width: 36px; height: 36px; border-radius: 50%; font-size: 20px;
+  }
+  .r-body { display: grid; grid-template-columns: 300px 1fr; gap: 28px; padding: 6px 26px 28px; }
+  @media (max-width: 720px) { .r-body { grid-template-columns: 1fr; } .r-head { flex-wrap: wrap; } }
+  .r-body h3 { font-size: 18px; margin: 12px 0 8px; }
+  .r-body h5 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); }
+  .r-body ul.ing { list-style: none; padding: 0; margin: 0; }
+  .r-body ul.ing li { padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 14.5px; }
+  .r-body ul.ing li.opt { color: var(--muted); }
+  .r-body ol.steps { padding-left: 0; margin: 0; list-style: none; counter-reset: s; }
+  .r-body ol.steps > li { counter-increment: s; position: relative; padding: 0 0 14px 40px; }
+  .r-body ol.steps > li::before {
+    content: counter(s); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px;
+    display: grid; place-items: center;
+  }
+  .r-body ol.steps b { display: block; }
+  .r-body ol.steps ul { margin: 2px 0 0; padding-left: 18px; color: #4a423a; }
+  .note {
+    background: var(--accent-soft); border-radius: 10px; padding: 10px 14px; margin-top: 10px; font-size: 14px;
+  }
+
+  @media print {
+    header, .meals, .tools, .opts, .add-extra, .chip button, .progress { display: none !important; }
+    .layout { display: block; padding: 0; }
+    .panel { box-shadow: none; position: static; max-height: none; }
+    .list { overflow: visible; }
+    body { background: #fff; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🍽️ Weekly Dinner Planner</h1>
+    <p>Pick this week's dinners — your shopping list builds itself.</p>
+  </div>
+  <div class="week-count" id="weekCount"></div>
+</header>
+
+<div class="layout">
+  <main class="meals" id="meals"></main>
+
+  <aside class="panel">
+    <div class="panel-head">
+      <h2>🛒 Shopping List <small id="listCount"></small></h2>
+      <div class="progress"><div id="progressBar"></div></div>
+      <div class="chips" id="chips"></div>
+      <div class="opts">
+        <label><input type="checkbox" id="optOptional"> Include optional items</label>
+        <label><input type="checkbox" id="optStaples"> Hide pantry staples</label>
+      </div>
+      <div class="tools">
+        <button class="btn" id="btnCopy">📋 Copy list</button>
+        <button class="btn" id="btnPrint">🖨️ Print</button>
+        <button class="btn" id="btnUncheck">↺ Uncheck all</button>
+        <button class="btn" id="btnClear">✕ Clear week</button>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+</div>
+
+<dialog id="recipeDlg"></dialog>
+
+<script>
+/* ---------------------------------------------------------------
+   Ingredient catalogue: how each item is named and which aisle it's in.
+   staple: true  -> hidden when "Hide pantry staples" is on
+   force: 'tbsp' -> always show volume in tablespoons
+---------------------------------------------------------------- */
+const AISLES = [
+  ['produce', '🥬 Produce'],
+  ['meat',    '🥩 Meat'],
+  ['dairy',   '🧀 Dairy & Eggs'],
+  ['frozen',  '🧊 Frozen'],
+  ['grains',  '🍝 Pasta, Rice & Bread'],
+  ['intl',    '🌮 Mexican & International'],
+  ['canned',  '🥫 Canned, Jarred & Sauces'],
+  ['baking',  '🧂 Baking & Oils'],
+  ['spices',  '🌿 Spices & Seasonings'],
+  ['extras',  '➕ Extras'],
+];
+
+const ITEMS = {
+  garlic:        { name: 'Garlic', aisle: 'produce' },
+  parsley:       { name: 'Fresh parsley', aisle: 'produce' },
+  onion_yellow:  { name: 'Yellow onion', aisle: 'produce' },
+  onion_white:   { name: 'White onion', aisle: 'produce' },
+  carrots:       { name: 'Carrots', aisle: 'produce' },
+  celery:        { name: 'Celery', aisle: 'produce' },
+  lettuce:       { name: 'Shredded lettuce', aisle: 'produce' },
+  tomatoes:      { name: 'Tomatoes', aisle: 'produce' },
+  cilantro:      { name: 'Fresh cilantro', aisle: 'produce' },
+  lime:          { name: 'Limes', aisle: 'produce' },
+  lemon:         { name: 'Lemon', aisle: 'produce' },
+  bell_red:      { name: 'Red bell pepper', aisle: 'produce' },
+  guac:          { name: 'Guacamole', aisle: 'produce' },
+
+  chicken:       { name: 'Chicken (boneless thighs or breasts)', aisle: 'meat' },
+  beef:          { name: 'Ground beef', aisle: 'meat' },
+  pepperoni:     { name: 'Pepperoni slices', aisle: 'meat' },
+
+  butter:        { name: 'Butter', aisle: 'dairy', force: 'tbsp' },
+  cream:         { name: 'Heavy cream', aisle: 'dairy' },
+  parm:          { name: 'Parmesan (block, grate fresh)', aisle: 'dairy' },
+  mozz:          { name: 'Shredded mozzarella', aisle: 'dairy' },
+  mex_cheese:    { name: 'Shredded Mexican cheese blend', aisle: 'dairy' },
+  half:          { name: 'Half-and-half', aisle: 'dairy' },
+  sour_cream:    { name: 'Sour cream', aisle: 'dairy' },
+  milk:          { name: 'Milk', aisle: 'dairy' },
+  eggs:          { name: 'Eggs (large)', aisle: 'dairy' },
+
+  peas:          { name: 'Frozen peas', aisle: 'frozen' },
+
+  tortellini:    { name: 'Tortellini', aisle: 'grains' },
+  rice:          { name: 'Jasmine rice', aisle: 'grains' },
+  breadcrumbs:   { name: 'Italian-seasoned breadcrumbs', aisle: 'grains' },
+  panko:         { name: 'Panko breadcrumbs', aisle: 'grains' },
+
+  taco_shells:   { name: 'Taco shells or flour tortillas', aisle: 'intl' },
+  chips:         { name: 'Tortilla chips', aisle: 'intl' },
+  taco_seas:     { name: 'Taco seasoning', aisle: 'intl' },
+  refried:       { name: 'Refried beans (16 oz)', aisle: 'intl' },
+  salsa:         { name: 'Salsa / taco sauce', aisle: 'intl' },
+  jalapenos:     { name: 'Pickled jalapeños', aisle: 'intl' },
+  nacho_cheese:  { name: 'Nacho cheese sauce', aisle: 'intl' },
+  curry_sauce:   { name: 'Thai yellow curry sauce', aisle: 'intl' },
+  baby_corn:     { name: 'Baby corn (15 oz can)', aisle: 'intl' },
+  bamboo:        { name: 'Sliced bamboo shoots (8 oz can)', aisle: 'intl' },
+
+  tomato_sauce:  { name: 'Tomato sauce (8 oz can)', aisle: 'canned' },
+  tomato_paste:  { name: 'Tomato paste', aisle: 'canned' },
+  broth:         { name: 'Chicken broth', aisle: 'canned' },
+  bouillon:      { name: 'Chicken bouillon cube', aisle: 'canned' },
+  olives:        { name: 'Sliced black olives (small can)', aisle: 'canned' },
+  worcestershire:{ name: 'Worcestershire sauce', aisle: 'canned', staple: true },
+  hot_sauce:     { name: 'Hot sauce', aisle: 'canned', staple: true },
+
+  flour:         { name: 'All-purpose flour', aisle: 'baking', staple: true },
+  sugar:         { name: 'Sugar', aisle: 'baking', staple: true },
+  yeast:         { name: 'Active dry yeast', aisle: 'baking' },
+  baking_powder: { name: 'Baking powder', aisle: 'baking', staple: true },
+  baking_soda:   { name: 'Baking soda', aisle: 'baking', staple: true },
+  olive_oil:     { name: 'Olive oil', aisle: 'baking', staple: true },
+  veg_oil:       { name: 'Vegetable or canola oil', aisle: 'baking', staple: true },
+
+  salt:          { name: 'Salt', aisle: 'spices', staple: true },
+  pepper:        { name: 'Black pepper', aisle: 'spices', staple: true },
+  nutmeg:        { name: 'Nutmeg', aisle: 'spices', staple: true },
+  onion_powder:  { name: 'Onion powder', aisle: 'spices', staple: true },
+  garlic_powder: { name: 'Garlic powder', aisle: 'spices', staple: true },
+  basil:         { name: 'Dried basil', aisle: 'spices', staple: true },
+  parsley_dried: { name: 'Dried parsley', aisle: 'spices', staple: true },
+  thyme:         { name: 'Dried thyme', aisle: 'spices', staple: true },
+  rosemary:      { name: 'Dried rosemary', aisle: 'spices', staple: true },
+  mustard:       { name: 'Mustard powder', aisle: 'spices', staple: true },
+  sage:          { name: 'Dried sage', aisle: 'spices', staple: true },
+  oregano:       { name: 'Dried oregano', aisle: 'spices', staple: true },
+  italian:       { name: 'Italian seasoning', aisle: 'spices', staple: true },
+};
+
+/* ---------------------------------------------------------------
+   Recipes (from the Recipes folder).
+   Ingredient row: [display text, qty, unit, itemKey, 'o' if optional]
+   qty null = "to taste / as needed"; itemKey null = not bought (e.g. water)
+---------------------------------------------------------------- */
+const RECIPES = [
+  {
+    id: 'alfredo', name: 'Creamy Garlic Alfredo Tortellini', emoji: '🍝', color: '#fdf0d5',
+    serves: '3–4', time: '25 min',
+    desc: 'Tortellini in a silky garlic-butter Parmesan cream sauce.',
+    ingredients: [
+      { h: null, items: [
+        ['1 bag of tortellini', 1, 'bag', 'tortellini'],
+        ['4 Tbsp butter', 4, 'tbsp', 'butter'],
+        ['3–4 cloves garlic, minced', 4, 'clove', 'garlic'],
+        ['1 cup heavy cream', 1, 'cup', 'cream'],
+        ['1¼ cups freshly grated Parmesan (NOT pre-shredded)', 1.25, 'cup', 'parm'],
+        ['½ tsp salt (to taste)', 0.5, 'tsp', 'salt'],
+        ['¼ tsp black pepper', 0.25, 'tsp', 'pepper'],
+        ['Pinch of nutmeg (secret restaurant touch)', 1, 'pinch', 'nutmeg', 'o'],
+        ['Parsley, for garnish', 1, 'bunch', 'parsley', 'o'],
+      ]},
+    ],
+    steps: [
+      { h: 'Cook pasta', s: ['Boil in salted water until al dente.', 'Reserve ½ cup pasta water before draining.'] },
+      { h: 'Make garlic butter', s: ['Melt butter in a large pan over medium heat.', 'Add garlic; cook 30–60 seconds (do not brown).'] },
+      { h: 'Add cream', s: ['Pour in heavy cream.', 'Simmer gently 3–5 minutes until slightly thickened.'] },
+      { h: 'Add cheese', s: ['Lower heat.', 'Stir in Parmesan gradually until melted and smooth.'] },
+      { h: 'Season', s: ['Add salt, pepper, and optional nutmeg.', 'Toss with tortellini, loosening with reserved pasta water if needed.'] },
+    ],
+    notes: [],
+  },
+  {
+    id: 'dumplings', name: 'Chicken and Dumplings', emoji: '🍲', color: '#f3e6d3',
+    serves: '6', time: '1 hr',
+    desc: 'Cozy creamy chicken soup topped with fluffy homemade dumplings.',
+    ingredients: [
+      { h: 'Chicken', items: [
+        ['2 lbs chicken', 2, 'lb', 'chicken'],
+        ['Salt and pepper', null, '', 'salt'],
+        ['1 Tbsp olive oil', 1, 'tbsp', 'olive_oil'],
+      ]},
+      { h: 'Soup spices', items: [
+        ['1 tsp onion powder', 1, 'tsp', 'onion_powder'],
+        ['½ tsp dried basil', 0.5, 'tsp', 'basil'],
+        ['½ tsp dried parsley', 0.5, 'tsp', 'parsley_dried'],
+        ['½ tsp dried thyme', 0.5, 'tsp', 'thyme'],
+        ['½ tsp dried rosemary', 0.5, 'tsp', 'rosemary'],
+        ['½ tsp mustard powder', 0.5, 'tsp', 'mustard'],
+        ['¼ tsp sage', 0.25, 'tsp', 'sage'],
+        ['⅛ tsp pepper', 0.125, 'tsp', 'pepper'],
+      ]},
+      { h: 'Creamy soup', items: [
+        ['5 Tbsp butter', 5, 'tbsp', 'butter'],
+        ['1 onion, diced', 1, '', 'onion_yellow'],
+        ['1 cup diced carrots (about 2 carrots)', 2, '', 'carrots'],
+        ['2 celery stalks, diced', 2, 'stalk', 'celery'],
+        ['3 garlic cloves, minced', 3, 'clove', 'garlic'],
+        ['1 tsp Worcestershire sauce', 1, 'tsp', 'worcestershire'],
+        ['1 tsp hot sauce', 1, 'tsp', 'hot_sauce'],
+        ['⅓ cup flour', 1/3, 'cup', 'flour'],
+        ['4½ cups chicken broth', 4.5, 'cup', 'broth'],
+        ['1½ cups half-and-half', 1.5, 'cup', 'half'],
+        ['1 bouillon cube', 1, 'cube', 'bouillon', 'o'],
+        ['¾ cup frozen peas', 0.75, 'cup', 'peas'],
+      ]},
+      { h: 'Dumplings', items: [
+        ['2 cups cake flour or all-purpose flour', 2, 'cup', 'flour'],
+        ['2 tsp baking powder', 2, 'tsp', 'baking_powder'],
+        ['½ tsp baking soda', 0.5, 'tsp', 'baking_soda'],
+        ['1 tsp salt', 1, 'tsp', 'salt'],
+        ['½ tsp garlic powder', 0.5, 'tsp', 'garlic_powder'],
+        ['2 tsp sugar', 2, 'tsp', 'sugar'],
+        ['¾ cup cold sour cream', 0.75, 'cup', 'sour_cream'],
+        ['¼ cup cold milk', 0.25, 'cup', 'milk'],
+        ['4 Tbsp melted butter', 4, 'tbsp', 'butter'],
+      ]},
+      { h: 'To finish', items: [
+        ['Chopped fresh parsley', 1, 'bunch', 'parsley'],
+      ]},
+    ],
+    steps: [
+      { h: 'Prepare the chicken', s: [
+        'Sprinkle the chicken with salt and pepper.',
+        'Warm the olive oil in a Dutch oven or large soup pot over medium-high heat.',
+        'Brown the chicken about 3 minutes per side (the inside will still be raw).',
+        'Rest on a plate 10 minutes, then cut into bite-size pieces, removing any bones. Set aside.'] },
+      { h: 'Make the creamy soup', s: [
+        'Combine the soup spices in a small dish.',
+        'Melt 5 Tbsp butter in the chicken pot over medium heat, loosening the browned bits.',
+        'Add onion, carrots and celery. Sauté 5 minutes.',
+        'Stir in garlic, Worcestershire, hot sauce and the spice mix. Cook 1 more minute.',
+        'Sprinkle flour over the vegetables and stir 2 minutes to cook out the raw flour taste.',
+        'Gradually pour in the broth, stirring well to prevent lumps.',
+        'Slowly mix in the half-and-half. Add the optional bouillon cube and the peas.',
+        'Bring to a gentle simmer, uncovered, while you make the dumplings.'] },
+      { h: 'Make the dumplings', s: [
+        'Whisk together flour, baking powder, baking soda, salt, garlic powder and sugar.',
+        'Pour in the cold milk, cold sour cream and melted butter.',
+        'Fold just until a thick dough forms — overmixing makes tough dumplings.'] },
+      { h: 'Cook the dumplings', s: [
+        'Return the chicken and its juices to the simmering soup. Reduce heat to low.',
+        'Drop small spoonfuls of dough across the surface (a small cookie scoop helps).',
+        'Drizzle a little soup liquid over the dumplings.',
+        'Cover tightly and keep at a very gentle simmer for 15 minutes — don’t lift the lid.',
+        'Test a dumpling with a toothpick; if still doughy, cover a few more minutes. Chicken should reach 165°F.',
+        'Finish with chopped parsley and serve hot.'] },
+    ],
+    notes: ['Source: The Cozy Cook.'],
+  },
+  {
+    id: 'pizza', name: 'Homemade Pizza', emoji: '🍕', color: '#fde2d4',
+    serves: '1 large pizza', time: '30 min',
+    desc: 'From-scratch dough and no-cook sauce, baked hot at 500°F.',
+    ingredients: [
+      { h: 'Dough', items: [
+        ['1 cup warm water (105°F)', 1, 'cup', null],
+        ['1 Tbsp sugar', 1, 'tbsp', 'sugar'],
+        ['1 Tbsp active dry yeast', 1, 'tbsp', 'yeast'],
+        ['1 Tbsp olive oil', 1, 'tbsp', 'olive_oil'],
+        ['2–2½ cups all-purpose flour', 2.5, 'cup', 'flour'],
+        ['1 tsp fine sea salt', 1, 'tsp', 'salt'],
+      ]},
+      { h: 'Sauce', items: [
+        ['1 can (8 oz) tomato sauce', 1, 'can', 'tomato_sauce'],
+        ['2 Tbsp tomato paste', 2, 'tbsp', 'tomato_paste'],
+        ['1 tsp oregano', 1, 'tsp', 'oregano'],
+        ['1 tsp Italian seasoning', 1, 'tsp', 'italian'],
+        ['½ tsp garlic powder', 0.5, 'tsp', 'garlic_powder'],
+        ['½ tsp onion powder', 0.5, 'tsp', 'onion_powder'],
+        ['½ tsp sugar', 0.5, 'tsp', 'sugar'],
+        ['¼ tsp salt', 0.25, 'tsp', 'salt'],
+        ['¼ tsp black pepper', 0.25, 'tsp', 'pepper'],
+      ]},
+      { h: 'Assembly', items: [
+        ['½–¾ cup prepared pizza sauce', null, '', null],
+        ['2 cups shredded mozzarella', 2, 'cup', 'mozz'],
+        ['¼ cup grated Parmesan', 0.25, 'cup', 'parm'],
+        ['20–30 pepperoni slices', 30, 'slice', 'pepperoni', 'o'],
+        ['1 Tbsp olive oil', 1, 'tbsp', 'olive_oil'],
+        ['Additional toppings as desired', null, '', null],
+      ]},
+      { h: 'Garlic butter crust (optional)', items: [
+        ['2 Tbsp melted butter', 2, 'tbsp', 'butter', 'o'],
+        ['½ tsp garlic powder', 0.5, 'tsp', 'garlic_powder', 'o'],
+        ['½ tsp Italian seasoning', 0.5, 'tsp', 'italian', 'o'],
+        ['Pinch of salt', null, '', 'salt', 'o'],
+      ]},
+    ],
+    steps: [
+      { h: 'Dough', s: [
+        'Preheat oven to 500°F.',
+        'Combine warm water, sugar and yeast. Let sit 5 minutes until foamy.',
+        'Stir in olive oil, then add 2 cups flour and the salt.',
+        'Gradually add remaining flour until slightly tacky but manageable.',
+        'Knead 3–5 minutes until smooth. Optionally rise 10–60 minutes for a fluffier crust.',
+        'Roll into a 12–14" circle and move to a lightly greased pizza pan.'] },
+      { h: 'Sauce', s: ['Mix all sauce ingredients in a bowl. No cooking required.'] },
+      { h: 'Assemble & bake', s: [
+        'Brush the outer edge of the dough with olive oil (or the garlic butter mix).',
+        'Spread ½–¾ cup sauce evenly, leaving a small border.',
+        'Sprinkle mozzarella and Parmesan; add pepperoni and toppings.',
+        'Bake at 500°F for 12–15 minutes until crust is golden and cheese bubbles.',
+        'Cool 5 minutes before slicing.'] },
+    ],
+    notes: ['Prep 15 min · Cook 12–15 min.'],
+  },
+  {
+    id: 'schnitzel', name: 'Chicken Schnitzel', emoji: '🍗', color: '#fbeec2',
+    serves: '4', time: '40 min',
+    desc: 'Olive Garden–style crispy chicken with creamy lemon-Parmesan sauce.',
+    ingredients: [
+      { h: 'Chicken', items: [
+        ['4 boneless chicken thighs, 5–6 oz each', 1.5, 'lb', 'chicken'],
+        ['Salt and black pepper', null, '', 'salt'],
+        ['½ cup all-purpose flour', 0.5, 'cup', 'flour'],
+        ['2 large eggs', 2, '', 'eggs'],
+        ['2 Tbsp milk', 2, 'tbsp', 'milk'],
+        ['1 cup Italian-seasoned breadcrumbs', 1, 'cup', 'breadcrumbs'],
+        ['½ cup panko breadcrumbs', 0.5, 'cup', 'panko'],
+        ['⅓ cup finely grated Parmesan', 1/3, 'cup', 'parm'],
+        ['1 tsp Italian seasoning', 1, 'tsp', 'italian'],
+        ['½ tsp garlic powder', 0.5, 'tsp', 'garlic_powder'],
+        ['Vegetable or canola oil for frying', null, '', 'veg_oil'],
+        ['1 Tbsp butter', 1, 'tbsp', 'butter'],
+        ['Lemon wedges', 1, '', 'lemon'],
+      ]},
+      { h: 'Creamy lemon-Parmesan sauce', items: [
+        ['2 Tbsp butter', 2, 'tbsp', 'butter'],
+        ['2 cloves garlic, minced', 2, 'clove', 'garlic'],
+        ['¾ cup heavy cream', 0.75, 'cup', 'cream'],
+        ['½ cup chicken broth', 0.5, 'cup', 'broth'],
+        ['½ cup finely grated Parmesan', 0.5, 'cup', 'parm'],
+        ['1 Tbsp fresh lemon juice (same lemon)', null, '', null],
+        ['½ tsp Italian seasoning', 0.5, 'tsp', 'italian'],
+        ['Black pepper', null, '', 'pepper'],
+        ['Salt to taste', null, '', 'salt'],
+        ['1 Tbsp chopped parsley', 1, 'bunch', 'parsley', 'o'],
+      ]},
+    ],
+    steps: [
+      { h: 'Pound', s: ['Put each piece of chicken between plastic wrap and pound to about ¼" thick. Season both sides lightly with salt and pepper.'] },
+      { h: 'Set up three dishes', s: ['Flour', 'Eggs whisked with milk', 'Italian breadcrumbs + panko + Parmesan + Italian seasoning + garlic powder'] },
+      { h: 'Bread', s: ['Coat each cutlet in flour, then egg, then the crumb mixture. Press crumbs on gently — don’t pack them.'] },
+      { h: 'Fry', s: [
+        'Heat about ¼" of oil in a large skillet over medium-high. Add 1 Tbsp butter once hot.',
+        'Fry in batches 2–3 minutes per side until deep golden and the chicken reaches 165°F. Drain on a rack or paper towels.'] },
+      { h: 'Make the sauce', s: [
+        'Melt 2 Tbsp butter in a saucepan. Add garlic, cook ~30 seconds.',
+        'Add cream and broth; simmer 2–3 minutes.',
+        'Reduce heat; whisk in Parmesan, lemon juice, Italian seasoning and pepper. Simmer until it lightly coats a spoon.',
+        'Taste before salting — Parmesan is already salty.'] },
+      { h: 'Serve', s: ['Spoon a little sauce over one side rather than drowning the crust. Finish with lemon and parsley.'] },
+    ],
+    notes: ['For the full “Olive Garden” feel: serve over garlic-Parmesan mashed potatoes or fettuccine with sautéed broccoli on the side, plus extra grated Parmesan on top.',
+            'The original recipe says 145°F; chicken thighs are safest at 165°F.'],
+  },
+  {
+    id: 'nachos', name: 'Super Nachos', emoji: '🧀', color: '#fff1c4',
+    serves: '4–6', time: '30 min',
+    desc: 'Restaurant-style loaded nachos with seasoned beef, beans and all the toppings.',
+    ingredients: [
+      { h: 'Nachos', items: [
+        ['1 large bag tortilla chips', 1, 'bag', 'chips'],
+        ['1 lb ground beef', 1, 'lb', 'beef'],
+        ['1 packet taco seasoning', 1, 'packet', 'taco_seas'],
+        ['⅔ cup water', null, '', null],
+        ['1 (16 oz) can refried beans', 1, 'can', 'refried'],
+        ['3 cups shredded Mexican cheese blend', 3, 'cup', 'mex_cheese'],
+        ['½ cup nacho cheese sauce', 0.5, 'cup', 'nacho_cheese', 'o'],
+      ]},
+      { h: 'Toppings', items: [
+        ['1 cup shredded lettuce', 1, 'cup', 'lettuce'],
+        ['1 cup diced tomatoes', 1, '', 'tomatoes'],
+        ['½ cup sliced black olives', 1, 'can', 'olives'],
+        ['½ cup diced white onion', 1, '', 'onion_white'],
+        ['½ cup pickled jalapeños', 0.5, 'cup', 'jalapenos'],
+        ['½ cup sour cream', 0.5, 'cup', 'sour_cream'],
+        ['½ cup guacamole', 0.5, 'cup', 'guac'],
+        ['½ cup salsa or pico de gallo', 0.5, 'cup', 'salsa'],
+        ['¼ cup chopped cilantro', 1, 'bunch', 'cilantro'],
+        ['1 lime, cut into wedges', 1, '', 'lime'],
+      ]},
+    ],
+    steps: [
+      { h: null, s: ['Preheat the oven to 400°F.'] },
+      { h: null, s: ['Brown the ground beef in a skillet and drain the excess grease.'] },
+      { h: null, s: ['Add taco seasoning and water. Simmer 5 minutes.'] },
+      { h: null, s: ['Warm the refried beans in a saucepan with a splash of water to make them easier to spread.'] },
+      { h: null, s: ['Spread half the chips on a large baking sheet. Top with half the beans, beef and cheese.'] },
+      { h: null, s: ['Repeat with the remaining chips, beans, beef and cheese.'] },
+      { h: null, s: ['Bake 8–10 minutes until the cheese is completely melted.'] },
+      { h: null, s: ['Drizzle with warm nacho cheese sauce, if using.'] },
+      { h: null, s: ['Top with lettuce, tomatoes, olives, onion, jalapeños, sour cream, guacamole, salsa and cilantro. Serve with lime wedges.'] },
+    ],
+    notes: ['Prep 15 min · Cook 15 min.'],
+  },
+  {
+    id: 'tacos', name: 'Ground Beef Tacos', emoji: '🌮', color: '#e7f0d8',
+    serves: '4–6', time: '25 min',
+    desc: 'Classic seasoned beef tacos with beans, cheese and fresh toppings.',
+    ingredients: [
+      { h: 'Taco meat', items: [
+        ['1 lb ground beef', 1, 'lb', 'beef'],
+        ['1 packet taco seasoning', 1, 'packet', 'taco_seas'],
+        ['⅔ cup water', null, '', null],
+      ]},
+      { h: 'Tacos & toppings', items: [
+        ['12 crunchy taco shells or soft flour tortillas', 12, '', 'taco_shells'],
+        ['1 can refried beans', 1, 'can', 'refried'],
+        ['2 cups shredded Mexican blend cheese', 2, 'cup', 'mex_cheese'],
+        ['2 cups shredded lettuce', 2, 'cup', 'lettuce'],
+        ['2 tomatoes, diced', 2, '', 'tomatoes'],
+        ['1 small can sliced black olives', 1, 'can', 'olives'],
+        ['1 cup sour cream', 1, 'cup', 'sour_cream'],
+        ['1 cup guacamole', 1, 'cup', 'guac'],
+        ['Salsa or taco sauce', 0.5, 'cup', 'salsa'],
+      ]},
+    ],
+    steps: [
+      { h: null, s: ['Brown the ground beef in a skillet over medium-high heat, breaking it apart as it cooks. Drain excess grease.'] },
+      { h: null, s: ['Add taco seasoning and water. Simmer 5–7 minutes until thickened.'] },
+      { h: null, s: ['Heat the refried beans in a small saucepan.'] },
+      { h: null, s: ['Warm the taco shells or tortillas according to the package.'] },
+      { h: null, s: ['Assemble with beans, beef, cheese, lettuce, tomatoes, olives, sour cream, guacamole and taco sauce. Serve immediately.'] },
+    ],
+    notes: ['Optional sides: Mexican rice, tortilla chips, queso, or seasoned black beans.'],
+  },
+  {
+    id: 'curry', name: 'Thai Yellow Curry Chicken', emoji: '🍛', color: '#fdf3c0',
+    serves: '4–6', time: '30 min',
+    desc: 'Chicken and veggies simmered in yellow curry sauce over jasmine rice.',
+    ingredients: [
+      { h: null, items: [
+        ['1 pouch premade Thai yellow curry sauce', 1, 'pouch', 'curry_sauce'],
+        ['1½ lbs boneless, skinless chicken thighs or breasts, cubed', 1.5, 'lb', 'chicken'],
+        ['2 large carrots, sliced', 2, '', 'carrots'],
+        ['1 yellow onion, cut into wedges', 1, '', 'onion_yellow'],
+        ['1 red bell pepper, sliced', 1, '', 'bell_red'],
+        ['1 (15 oz) can baby corn, drained', 1, 'can', 'baby_corn'],
+        ['1 (8 oz) can sliced bamboo shoots, drained', 1, 'can', 'bamboo'],
+        ['1 Tbsp vegetable oil', 1, 'tbsp', 'veg_oil'],
+        ['2 tsp minced garlic', 2, 'clove', 'garlic'],
+        ['1 Tbsp lime juice', 1, '', 'lime'],
+        ['½ cup chicken broth, as needed', 0.5, 'cup', 'broth'],
+        ['2 cups uncooked jasmine rice', 2, 'cup', 'rice'],
+      ]},
+    ],
+    steps: [
+      { h: null, s: ['Cook the jasmine rice according to package directions.'] },
+      { h: null, s: ['Heat the oil in a large, deep skillet over medium-high heat.'] },
+      { h: null, s: ['Add the chicken and cook 4–5 minutes, lightly browning the outside.'] },
+      { h: null, s: ['Add onion, carrots and garlic. Cook 3–4 minutes.'] },
+      { h: null, s: ['Add bell pepper, baby corn and bamboo shoots. Cook 2 more minutes.'] },
+      { h: null, s: ['Pour in the curry sauce and stir to combine.'] },
+      { h: null, s: ['Reduce heat and simmer 10–15 minutes until vegetables are tender and chicken reaches 165°F.'] },
+      { h: null, s: ['Add chicken broth as needed to adjust the sauce consistency.'] },
+      { h: null, s: ['Stir in the lime juice and serve over jasmine rice.'] },
+    ],
+    notes: ['Prep 10 min · Cook 20 min.'],
+  },
+];
+
+/* ---------------------------------------------------------------
+   State (saved in this browser)
+---------------------------------------------------------------- */
+const STORE = 'dinnerPlanner.v1';
+function loadSaved() { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } }
+const state = Object.assign(
+  { selected: [], checked: {}, extras: [], optional: false, hideStaples: false },
+  loadSaved()
+);
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+const byId = id => RECIPES.find(r => r.id === id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------------------------------------------------------------
+   Quantity math & formatting
+---------------------------------------------------------------- */
+const VOL = { tsp: 1, tbsp: 3, cup: 48 };   // in teaspoons
+const WT  = { oz: 1, lb: 16 };              // in ounces
+const FRACS = [[0,''],[1/8,'⅛'],[1/4,'¼'],[1/3,'⅓'],[3/8,'⅜'],[1/2,'½'],[5/8,'⅝'],[2/3,'⅔'],[3/4,'¾'],[7/8,'⅞'],[1,'']];
+
+function frac(n) {
+  let whole = Math.floor(n + 1e-9), rest = n - whole, best = FRACS[0];
+  for (const f of FRACS) if (Math.abs(rest - f[0]) < Math.abs(rest - best[0])) best = f;
+  if (best[0] === 1) whole++;
+  return (whole ? String(whole) : '') + best[1] || '0';
+}
+function plural(unit, q) {
+  if (!unit || q <= 1) return unit;
+  return /(ch|sh)$/.test(unit) ? unit + 'es' : unit + 's';
+}
+function fmtVol(tsp, force) {
+  if (force === 'tbsp') return frac(tsp / 3) + ' tbsp';
+  if (tsp >= 12) { const c = tsp / 48; return frac(c) + ' ' + plural('cup', c); }
+  if (tsp >= 3)  return frac(tsp / 3) + ' tbsp';
+  return frac(tsp) + ' tsp';
+}
+function fmtWt(oz) {
+  if (oz >= 16) { const lb = oz / 16; return frac(lb) + ' ' + plural('lb', lb); }
+  return frac(oz) + ' oz';
+}
+
+function formatAmount(key, entries) {
+  const groups = {};
+  let asNeeded = false;
+  for (const e of entries) {
+    if (e.qty == null) { asNeeded = true; continue; }
+    if (VOL[e.unit]) (groups.vol = groups.vol || { q: 0 }).q += e.qty * VOL[e.unit];
+    else if (WT[e.unit]) (groups.wt = groups.wt || { q: 0 }).q += e.qty * WT[e.unit];
+    else (groups['u:' + e.unit] = groups['u:' + e.unit] || { q: 0, unit: e.unit }).q += e.qty;
+  }
+  const parts = [];
+  for (const [g, v] of Object.entries(groups)) {
+    if (g === 'vol') {
+      let s = fmtVol(v.q, ITEMS[key].force);
+      if (key === 'butter') { const st = v.q / 3 / 8; s += ` (~${frac(Math.max(st, 0.25))} ${plural('stick', st)})`; }
+      parts.push(s);
+    } else if (g === 'wt') parts.push(fmtWt(v.q));
+    else parts.push((frac(v.q) + ' ' + plural(v.unit, v.q)).trim());
+  }
+  if (!parts.length) return 'as needed';
+  return parts.join(' + ') + (asNeeded ? ' + more' : '');
+}
+
+/* Build the combined list from all selected recipes */
+function buildList() {
+  const map = {};
+  for (const id of state.selected) {
+    const r = byId(id); if (!r) continue;
+    for (const sec of r.ingredients) for (const [text, qty, unit, key, flag] of sec.items) {
+      if (!key) continue;
+      const opt = flag === 'o';
+      if (opt && !state.optional) continue;
+      const it = map[key] || (map[key] = { key, entries: [], recipes: new Set(), allOptional: true });
+      it.entries.push({ qty, unit, text, recipe: r.name });
+      it.recipes.add(r.name);
+      if (!opt) it.allOptional = false;
+    }
+  }
+  return Object.values(map).filter(it => !(state.hideStaples && ITEMS[it.key].staple));
+}
+
+/* ---------------------------------------------------------------
+   Rendering
+---------------------------------------------------------------- */
+const $ = id => document.getElementById(id);
+
+function renderMeals() {
+  $('meals').innerHTML = RECIPES.map(r => {
+    const sel = state.selected.includes(r.id);
+    const count = r.ingredients.reduce((n, s) => n + s.items.filter(i => i[3]).length, 0);
+    return `
+      <article class="meal ${sel ? 'selected' : ''}" data-id="${r.id}" tabindex="0" role="button" aria-pressed="${sel}">
+        <div class="band" style="background:${r.color}">${r.emoji}</div>
+        <div class="check">✓</div>
+        <div class="body">
+          <h3>${esc(r.name)}</h3>
+          <div class="meta">
+            <span class="pill">👥 ${esc(r.serves)}</span>
+            <span class="pill">⏱ ${esc(r.time)}</span>
+            <span class="pill">${count} ingredients</span>
+          </div>
+          <div class="desc">${esc(r.desc)}</div>
+          <div class="actions">
+            <button class="btn ${sel ? 'selected' : 'primary'}" data-act="toggle">${sel ? '✓ This week' : '+ Add to week'}</button>
+            <button class="btn" data-act="view">📖 Recipe</button>
+          </div>
+        </div>
+      </article>`;
+  }).join('');
+}
+
+function renderList() {
+  const items = buildList();
+  const n = state.selected.length;
+  $('weekCount').innerHTML = `<b>${n}</b> dinner${n === 1 ? '' : 's'} this week`;
+
+  $('chips').innerHTML = state.selected.map(id => {
+    const r = byId(id);
+    return r ? `<span class="chip">${r.emoji} ${esc(r.name)}<button data-remove="${id}" title="Remove">×</button></span>` : '';
+  }).join('');
+
+  const extras = state.extras.map((name, i) => ({ key: 'extra:' + i, extraIndex: i, name, aisle: 'extras' }));
+  const all = [...items.map(it => ({ ...it, name: ITEMS[it.key].name, aisle: ITEMS[it.key].aisle })), ...extras];
+
+  const total = all.length, done = all.filter(it => state.checked[it.key]).length;
+  $('listCount').textContent = total ? `${done} / ${total} in cart` : '';
+  $('progressBar').style.width = total ? (done / total * 100) + '%' : '0';
+
+  let html = '';
+  if (!n && !extras.length) {
+    html = `<div class="empty"><div>🥕</div>Select dinners on the left and your shopping list will appear here.</div>`;
+  }
+  for (const [aisle, label] of AISLES) {
+    const group = all.filter(it => it.aisle === aisle).sort((a, b) => a.name.localeCompare(b.name));
+    if (!group.length) continue;
+    html += `<section class="aisle"><h4>${label}</h4>`;
+    for (const it of group) {
+      const isDone = !!state.checked[it.key];
+      if (it.extraIndex != null) {
+        html += `<div class="item ${isDone ? 'done' : ''}" data-key="${esc(it.key)}">
+          <input type="checkbox" ${isDone ? 'checked' : ''}>
+          <div><div class="name">${esc(it.name)}</div></div>
+          <button class="del" data-del="${it.extraIndex}" title="Remove">×</button></div>`;
+        continue;
+      }
+      const tip = it.entries.map(e => `${e.recipe}: ${e.text}`).join('\n');
+      const tags = (it.allOptional ? '<span class="tag">optional</span>' : '') +
+                   (ITEMS[it.key].staple ? '<span class="tag">pantry</span>' : '');
+      html += `<div class="item ${isDone ? 'done' : ''}" data-key="${it.key}" title="${esc(tip)}">
+        <input type="checkbox" ${isDone ? 'checked' : ''}>
+        <div><div class="name">${esc(it.name)}${tags}</div><div class="for">${esc([...it.recipes].join(' · '))}</div></div>
+        <div class="qty">${esc(formatAmount(it.key, it.entries))}</div></div>`;
+    }
+    html += `</section>`;
+  }
+  html += `<form class="add-extra" id="extraForm"><input id="extraInput" placeholder="Add something else (milk, snacks…)"><button class="btn">Add</button></form>`;
+  $('list').innerHTML = html;
+  $('optOptional').checked = state.optional;
+  $('optStaples').checked = state.hideStaples;
+}
+
+function render() { renderMeals(); renderList(); save(); }
+
+function toggleMeal(id) {
+  const i = state.selected.indexOf(id);
+  if (i >= 0) state.selected.splice(i, 1); else state.selected.push(id);
+  render();
+  if ($('recipeDlg').open) openRecipe(id);
+}
+
+/* Recipe dialog */
+function openRecipe(id) {
+  const r = byId(id), sel = state.selected.includes(id), dlg = $('recipeDlg');
+  dlg.innerHTML = `
+    <div class="r-head" style="background:${r.color}">
+      <div class="emoji">${r.emoji}</div>
+      <div><h2>${esc(r.name)}</h2><div class="sub">👥 Serves ${esc(r.serves)} · ⏱ ${esc(r.time)}</div></div>
+      <div class="spacer"></div>
+      <button class="btn ${sel ? 'selected' : 'primary'}" data-act="toggle">${sel ? '✓ On this week’s list' : '+ Add to week'}</button>
+      <button class="close" data-act="close" title="Close">×</button>
+    </div>
+    <div class="r-body">
+      <div>
+        <h3>Ingredients</h3>
+        ${r.ingredients.map(sec => `
+          ${sec.h ? `<h5>${esc(sec.h)}</h5>` : ''}
+          <ul class="ing">${sec.items.map(i => `<li class="${i[4] === 'o' ? 'opt' : ''}">${esc(i[0])}${i[4] === 'o' ? ' <em>(optional)</em>' : ''}</li>`).join('')}</ul>`).join('')}
+      </div>
+      <div>
+        <h3>Instructions</h3>
+        <ol class="steps">${r.steps.map(st => st.h
+          ? `<li><b>${esc(st.h)}</b><ul>${st.s.map(x => `<li>${esc(x)}</li>`).join('')}</ul></li>`
+          : `<li>${esc(st.s.join(' '))}</li>`).join('')}</ol>
+        ${r.notes.map(n => `<div class="note">💡 ${esc(n)}</div>`).join('')}
+      </div>
+    </div>`;
+  dlg.dataset.id = id;
+  if (!dlg.open) dlg.showModal();
+}
+
+/* ---------------------------------------------------------------
+   Events
+---------------------------------------------------------------- */
+$('meals').addEventListener('click', e => {
+  const card = e.target.closest('.meal'); if (!card) return;
+  if (e.target.closest('[data-act="view"]')) return openRecipe(card.dataset.id);
+  toggleMeal(card.dataset.id);
+});
+$('meals').addEventListener('keydown', e => {
+  const card = e.target.closest('.meal');
+  if (card && e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleMeal(card.dataset.id); }
+});
+
+$('recipeDlg').addEventListener('click', e => {
+  const dlg = $('recipeDlg');
+  if (e.target === dlg || e.target.closest('[data-act="close"]')) return dlg.close();
+  if (e.target.closest('[data-act="toggle"]')) toggleMeal(dlg.dataset.id);
+});
+
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('[data-remove]'); if (b) toggleMeal(b.dataset.remove);
+});
+
+$('list').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    const i = +del.dataset.del;
+    state.extras.splice(i, 1);
+    // re-key checked extras after removal
+    const newChecked = {};
+    for (const [k, v] of Object.entries(state.checked)) {
+      if (!k.startsWith('extra:')) { newChecked[k] = v; continue; }
+      const j = +k.slice(6);
+      if (j < i) newChecked[k] = v; else if (j > i) newChecked['extra:' + (j - 1)] = v;
+    }
+    state.checked = newChecked;
+    return render();
+  }
+  const row = e.target.closest('.item'); if (!row) return;
+  const k = row.dataset.key;
+  if (state.checked[k]) delete state.checked[k]; else state.checked[k] = true;
+  renderList(); save();
+});
+$('list').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('extraInput').value.trim();
+  if (v) { state.extras.push(v); render(); $('extraInput').focus(); }
+});
+
+$('optOptional').addEventListener('change', e => { state.optional = e.target.checked; render(); });
+$('optStaples').addEventListener('change', e => { state.hideStaples = e.target.checked; render(); });
+$('btnUncheck').addEventListener('click', () => { state.checked = {}; render(); });
+$('btnClear').addEventListener('click', () => {
+  if (!state.selected.length || confirm('Clear all dinners for this week?')) { state.selected = []; state.checked = {}; render(); }
+});
+$('btnPrint').addEventListener('click', () => window.print());
+$('btnCopy').addEventListener('click', async () => {
+  const items = buildList();
+  const lines = [`Shopping list — ${state.selected.map(id => byId(id).name).join(', ') || 'no dinners selected'}`];
+  for (const [aisle, label] of AISLES) {
+    const group = items.filter(it => ITEMS[it.key].aisle === aisle && !state.checked[it.key])
+      .map(it => `[ ] ${ITEMS[it.key].name} — ${formatAmount(it.key, it.entries)}`);
+    if (aisle === 'extras') state.extras.forEach((x, i) => { if (!state.checked['extra:' + i]) group.push(`[ ] ${x}`); });
+    if (group.length) lines.push('', label.replace(/^\S+\s/, '').toUpperCase(), ...group.sort());
+  }
+  const text = lines.join('\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  const b = $('btnCopy'); b.textContent = '✓ Copied!'; setTimeout(() => b.textContent = '📋 Copy list', 1500);
+});
+
+render();
+</script>
+</body>
+</html>
